@@ -1,0 +1,51 @@
+name: Validate ArchiMate model
+
+on:
+  workflow_call:
+    inputs:
+      model-path:
+        description: Path to the ArchiMate model in the caller repository.
+        required: false
+        type: string
+        default: source/design.archimate
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the caller repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: sbb
+          persist-credentials: false
+
+      - name: Check out central validators
+        uses: actions/checkout@v4
+        with:
+          repository: repository-governance/wksp-workflows
+          ref: master
+          path: central-workflows
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install pinned ArchiMate validator
+        run: npm ci --prefix central-workflows/validators/archimate
+
+      - name: Test central validator
+        run: node --test central-workflows/validators/archimate/validate-model.test.mjs
+
+      - name: Validate caller model
+        env:
+          MODEL_PATH: ${{ inputs.model-path }}
+        run: node central-workflows/validators/archimate/validate-model.mjs "sbb/$MODEL_PATH"
